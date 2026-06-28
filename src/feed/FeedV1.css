@@ -460,10 +460,12 @@
   font-size: 0.65rem;
 }
 .fcv1-stream-bill {
+  margin-top: 0.2rem;
   font-weight: 700;
   color: var(--accent);
   font-family: 'IBM Plex Mono', monospace, ui-monospace;
-  font-size: 0.72rem;
+  font-size: 0.78rem;
+  letter-spacing: 0.02em;
 }
 .fcv1-stream-vote-pos {
   font-weight: 700;
@@ -492,9 +494,28 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.fcv1-stream-disclose-btn {
+.fcv1-stream-summary-text {
+  margin-top: 0.5rem;
+  font-size: 0.86rem;
+  line-height: 1.55;
+  color: var(--text-3);
+  background: rgba(0,0,0,0.025);
+  padding: 0.65rem 0.8rem;
+  border-radius: 8px;
+  /* Open by default, clamped to 2 lines; Expand bumps the clamp to 5. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+.fcv1-stream-summary-text.is-expanded {
+  -webkit-line-clamp: 5;
+  line-clamp: 5;
+}
+.fcv1-stream-expand-btn {
   align-self: flex-start;
-  margin-top: 0.4rem;
+  margin-top: 0.35rem;
   padding: 0;
   background: transparent;
   border: 0;
@@ -503,35 +524,16 @@
   font-weight: 700;
   cursor: pointer;
 }
-.fcv1-stream-disclose-btn:hover { text-decoration: underline; }
-.fcv1-stream-summary-panel {
-  max-height: 0;
-  opacity: 0;
-  overflow: hidden;
-  transition: max-height 0.25s ease, opacity 0.2s ease, padding 0.2s ease;
-}
-.fcv1-stream-summary-panel.is-open {
-  max-height: 800px;
-  opacity: 1;
-  padding-top: 0.5rem;
-}
-.fcv1-stream-summary-text {
-  font-size: 0.86rem;
-  line-height: 1.55;
-  color: var(--text-3);
-  background: rgba(0,0,0,0.025);
-  padding: 0.65rem 0.8rem;
-  border-radius: 8px;
-  margin-bottom: 0.5rem;
-}
-.fcv1-stream-readbill-link {
+.fcv1-stream-expand-btn:hover { text-decoration: underline; }
+.fcv1-stream-source-link {
   display: inline-block;
+  margin-top: 0.5rem;
   font-size: 0.78rem;
   font-weight: 700;
   color: var(--accent);
   text-decoration: none;
 }
-.fcv1-stream-readbill-link:hover { text-decoration: underline; }
+.fcv1-stream-source-link:hover { text-decoration: underline; }
 .fcv1-stream-meta-bot {
   margin-top: 0.25rem;
   font-size: 0.78rem;
