@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { StreamCard } from './FeedV1';
 import { fetchFeedCardById, postConstituentVote } from '../services/api';
 import './FeedV1.css';
@@ -49,11 +49,73 @@ export default function CardPermalink({ cardId, onBack }) {
       )}
       {state.error && <p style={styles.status}>Couldn't load this card: {state.error}</p>}
       {state.item && (
-        <div className="fcv1-stream">
-          <StreamCard item={state.item} onVote={handleVote} />
-        </div>
+        <>
+          <div className="fcv1-stream">
+            <StreamCard item={state.item} onVote={handleVote} />
+          </div>
+          <ZipCta />
+        </>
       )}
     </div>
+  );
+}
+
+// Passive growth CTA below the card. Never gates viewing — the card is
+// visible regardless — just offers the visitor a way into their local
+// feed. Stores ZIP under the same key App.js reads on load
+// (localStorage.politiscore_zip) and redirects to /, so the main app
+// picks up the ZIP without a re-onboarding round-trip.
+function ZipCta() {
+  const [zip, setZip] = useState('');
+  const [error, setError] = useState('');
+  const alreadySet = useMemo(() => {
+    try { return !!localStorage.getItem('politiscore_zip'); }
+    catch (_) { return false; }
+  }, []);
+
+  const submit = (e) => {
+    e.preventDefault();
+    const clean = (zip || '').trim();
+    if (clean.length !== 5 || !/^\d{5}$/.test(clean)) {
+      setError('Enter a 5-digit ZIP.');
+      return;
+    }
+    try { localStorage.setItem('politiscore_zip', clean); } catch (_) {}
+    window.location.href = '/';
+  };
+
+  return (
+    <section style={ctaStyles.wrap} aria-label="See what's happening in your area">
+      <h2 style={ctaStyles.heading}>See what's happening in your area</h2>
+      <p style={ctaStyles.sub}>
+        {alreadySet
+          ? 'Back to your local feed.'
+          : 'Enter your ZIP and we\u2019ll show you the officials and votes in your area.'}
+      </p>
+      {alreadySet ? (
+        <button type="button" onClick={() => { window.location.href = '/'; }} style={ctaStyles.btn}>
+          Open my feed →
+        </button>
+      ) : (
+        <form onSubmit={submit} style={ctaStyles.form}>
+          <input
+            type="text"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            maxLength={5}
+            placeholder="ZIP code"
+            value={zip}
+            onChange={(e) => { setZip(e.target.value.replace(/\D/g, '').slice(0, 5)); setError(''); }}
+            style={ctaStyles.input}
+            aria-label="ZIP code"
+          />
+          <button type="submit" style={ctaStyles.btn}>
+            See my feed →
+          </button>
+        </form>
+      )}
+      {error && <p style={ctaStyles.err}>{error}</p>}
+    </section>
   );
 }
 
@@ -76,5 +138,58 @@ const styles = {
     color: 'var(--text-2)',
     fontSize: '0.9rem',
     marginTop: '1rem',
+  },
+};
+
+const ctaStyles = {
+  wrap: {
+    marginTop: '1.5rem',
+    padding: '1.25rem 1.25rem 1rem',
+    borderRadius: 12,
+    background: 'var(--surface-1, rgba(255,255,255,0.03))',
+    border: '1px solid var(--border-1, rgba(255,255,255,0.08))',
+  },
+  heading: {
+    margin: 0,
+    fontSize: '1rem',
+    fontWeight: 700,
+    color: 'var(--text-1)',
+  },
+  sub: {
+    marginTop: '0.35rem',
+    marginBottom: '0.75rem',
+    fontSize: '0.85rem',
+    color: 'var(--text-2)',
+  },
+  form: {
+    display: 'flex',
+    gap: '0.5rem',
+    flexWrap: 'wrap',
+  },
+  input: {
+    flex: '1 1 8rem',
+    minWidth: '8rem',
+    padding: '0.5rem 0.75rem',
+    borderRadius: 8,
+    border: '1px solid var(--border-1, rgba(255,255,255,0.15))',
+    background: 'var(--surface-2, rgba(255,255,255,0.04))',
+    color: 'var(--text-1)',
+    fontSize: '0.9rem',
+  },
+  btn: {
+    padding: '0.5rem 1rem',
+    borderRadius: 8,
+    border: 'none',
+    background: 'var(--accent)',
+    color: '#fff',
+    cursor: 'pointer',
+    fontSize: '0.9rem',
+    fontWeight: 600,
+  },
+  err: {
+    marginTop: '0.4rem',
+    marginBottom: 0,
+    color: '#f87171',
+    fontSize: '0.8rem',
   },
 };
