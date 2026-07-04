@@ -625,6 +625,23 @@ export async function fetchFeedStream(zip, { limit = 50, offset = 0 } = {}) {
   }
 }
 
+// ─── Card permalink: single card by id, unscoped by ZIP ────────────────────
+// Powers the /card/:id share flow. Returns the same item shape as
+// fetchFeedStream so <StreamCard/> renders it uniformly.
+export async function fetchFeedCardById(cardId) {
+  try {
+    const url = `${BASE_URL}/feed/card/${encodeURIComponent(cardId)}`;
+    const r = await apiFetch(url, { method: 'GET', headers: { 'Content-Type': 'application/json' }, timeoutMs: 15000 });
+    if (r.status === 404) return { success: false, notFound: true, data: null };
+    if (!r.ok) throw new Error(`Backend returned ${r.status}`);
+    const data = await r.json();
+    return { success: true, data };
+  } catch (err) {
+    console.error('PolitiCard card-by-id error:', err);
+    return { success: false, data: null, error: String(err.message || err) };
+  }
+}
+
 // ─── Notices: public-notice digests for the user's ZIP ─────────────────────
 // Backed by /announcements/{zip}/stream which reads announcement_daily_digest.
 // One returned row per (category, county, municipality, notice_date) bucket;

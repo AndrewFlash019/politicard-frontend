@@ -8,6 +8,7 @@ import ErrorBoundary from './ErrorBoundary';
 import PrivacyPolicy from './pages/PrivacyPolicy';
 import TermsOfService from './pages/TermsOfService';
 import Waitlist from './pages/Waitlist';
+import CardPermalink from './feed/CardPermalink';
 import LaunchChecklist from './pages/LaunchChecklist';
 import CookieConsent from './components/CookieConsent';
 import InstallPrompt from './components/InstallPrompt';
@@ -9795,6 +9796,14 @@ React.useEffect(() => {
   }
   if (path.startsWith('/waitlist')) {
     return <Waitlist defaultZip={zip || ''} onClose={() => { window.location.href = '/'; }} />;
+  }
+  // /card/:id — share/permalink for a single feed_card. Public: no auth
+  // gate above this branch, so a shared link is openable in any browser
+  // session. Only accept integer ids so garbage paths (e.g. /card/foo)
+  // fall through to the normal app instead of rendering a broken view.
+  const cardMatch = path.match(/^\/card\/(\d+)\/?$/);
+  if (cardMatch) {
+    return <CardPermalink cardId={cardMatch[1]} onBack={() => { window.location.href = '/'; }} />;
   }
   if (path.startsWith('/internal/launch-checklist')) {
     return <LaunchChecklist />;

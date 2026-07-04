@@ -138,7 +138,7 @@ function buildBillName(item) {
   return t;
 }
 
-function StreamCard({ item, onVote }) {
+export function StreamCard({ item, onVote }) {
   const [pending, setPending] = useState(false);
   const [myPosition, setMyPosition] = useState(null);
   const [expanded, setExpanded] = useState(false);
@@ -187,6 +187,26 @@ function StreamCard({ item, onVote }) {
 
   const handleCardClick = () => {
     if (linkUrl) window.open(linkUrl, '_blank', 'noopener,noreferrer');
+  };
+
+  // Share this card: navigator.share (Web Share API) with a graceful
+  // clipboard fallback, mirroring the pattern already shipping in
+  // src/pages/Waitlist.js. Payload matches the spec — official name +
+  // action + bill number + permalink back to this specific card.
+  const shareCard = async (e) => {
+    if (e && e.stopPropagation) e.stopPropagation();
+    const permalink = `${window.location.origin}/card/${item.id}`;
+    const shareText = `${shortTitle}\n${permalink}`;
+    if (navigator.share) {
+      try { await navigator.share({ text: shareText, url: permalink }); } catch (_) {}
+      return;
+    }
+    if (navigator.clipboard) {
+      try {
+        await navigator.clipboard.writeText(shareText);
+        alert('Link copied to clipboard!');
+      } catch (_) {}
+    }
   };
 
   const totalVotes = counts.support + counts.oppose + counts.neutral;
@@ -291,7 +311,7 @@ function StreamCard({ item, onVote }) {
         )}
       </div>
 
-      {(item.source_url || item.full_text_url || item.source) && (
+      {(item.source_url || item.full_text_url || item.source || item.id) && (
         <div className="fcv1-card-source">
           {item.full_text_url && (
             <a href={item.full_text_url} target="_blank" rel="noreferrer noopener">
@@ -305,6 +325,19 @@ function StreamCard({ item, onVote }) {
             </a>
           ) : (
             item.source && <span>Source: {item.source}</span>
+          )}
+          {item.id && (
+            <>
+              {(item.full_text_url || item.source_url || item.source) && <span> · </span>}
+              <button
+                type="button"
+                onClick={shareCard}
+                className="fcv1-card-share-btn"
+                aria-label="Share this card"
+              >
+                Share ↗
+              </button>
+            </>
           )}
         </div>
       )}

@@ -236,6 +236,15 @@
   text-decoration: none;
 }
 .fcv1-card-source a:hover { text-decoration: underline; }
+.fcv1-card-share-btn {
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+.fcv1-card-share-btn:hover { text-decoration: underline; }
 
 /* Badges */
 .fcv1-badge {
