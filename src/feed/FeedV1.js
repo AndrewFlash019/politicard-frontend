@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useStreak } from './useStreak';
 import { fetchFeedStream, postConstituentVote } from '../services/api';
 import { formatResult } from '../utils';
@@ -65,11 +65,6 @@ function formatAbsoluteDate(date) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-}
-
-function truncate60(s) {
-  if (!s) return s;
-  return s.length > 60 ? s.slice(0, 59) + '…' : s;
 }
 
 function levelBadge(level) {
@@ -144,24 +139,23 @@ function buildShortTitle(item) {
   return `${who} acted${bill}`;
 }
 
-// Bill name: prefer the official title, fall back to description.
-function buildBillName(item) {
-  const t = (item.title && item.title.trim()) || (item.description && item.description.trim()) || '';
-  return t;
-}
-
 export function StreamCard({ item, onVote }) {
   const [pending, setPending] = useState(false);
   const [myPosition, setMyPosition] = useState(null);
+  // 2 lines by default; Expand opens it to a 5-line clamp. No collapse toggle.
   const [expanded, setExpanded] = useState(false);
+  const [overflows, setOverflows] = useState(false);
+  const summaryRef = useRef(null);
   const [counts, setCounts] = useState({
     support: Number(item.support_count) || 0,
     oppose: Number(item.oppose_count) || 0,
     neutral: Number(item.neutral_count) || 0,
   });
 
-  const shortTitle = buildShortTitle(item);
-  const billName = truncate60(buildBillName(item));
+  // Prefer the title written by the feed-card writer ("seconded", "moved",
+  // etc. carry meaning the reconstructed verb-from-activity_type can't). Fall
+  // back to the reconstructed headline only when the card lacks a title.
+  const leadTitle = (item.title && item.title.trim()) || buildShortTitle(item);
   const fullSummary = (item.plain_english_summary && item.plain_english_summary.trim()) || '';
 
   const lvl = levelBadge(item.official_level);
@@ -169,7 +163,17 @@ export function StreamCard({ item, onVote }) {
   const when = relativeFromDate(item.date);
   const absDate = formatAbsoluteDate(item.date);
   const voteBadge = item.activity_type === 'vote' ? voteBadgeStyle(item.vote_position) : null;
-  const linkUrl = item.full_text_url || item.source_url || null;
+
+  // Show the Expand button only when the 2-line clamp would actually hide
+  // text. Re-measure when the summary or clamp state changes.
+  useEffect(() => {
+    const el = summaryRef.current;
+    if (!el || !fullSummary) {
+      setOverflows(false);
+      return;
+    }
+    setOverflows(el.scrollHeight > el.clientHeight + 1);
+  }, [fullSummary, expanded]);
 
   const handleVote = async (e, position) => {
     if (e && e.stopPropagation) e.stopPropagation();
@@ -197,18 +201,12 @@ export function StreamCard({ item, onVote }) {
     }
   };
 
-  const handleCardClick = () => {
-    if (linkUrl) window.open(linkUrl, '_blank', 'noopener,noreferrer');
-  };
-
-  // Share this card: navigator.share (Web Share API) with a graceful
-  // clipboard fallback, mirroring the pattern already shipping in
-  // src/pages/Waitlist.js. Payload matches the spec — official name +
-  // action + bill number + permalink back to this specific card.
+  // Share this card: Web Share API with a clipboard fallback. Payload is
+  // the card headline plus a permalink back to this specific card.
   const shareCard = async (e) => {
     if (e && e.stopPropagation) e.stopPropagation();
     const permalink = `${window.location.origin}/card/${item.id}`;
-    const shareText = `${shortTitle}\n${permalink}`;
+    const shareText = `${leadTitle}\n${permalink}`;
     if (navigator.share) {
       try { await navigator.share({ text: shareText, url: permalink }); } catch (_) {}
       return;
@@ -221,70 +219,88 @@ export function StreamCard({ item, onVote }) {
     }
   };
 
+
   const totalVotes = counts.support + counts.oppose + counts.neutral;
 
   return (
-    <article
-      className="fcv1-stream-card"
-      onClick={handleCardClick}
-      style={linkUrl ? { cursor: 'pointer' } : undefined}
-      role={linkUrl ? 'link' : undefined}
-      tabIndex={linkUrl ? 0 : undefined}
-    >
+    <article className="fcv1-stream-card">
       <div className="fcv1-stream-top">
         <span className="fcv1-card-icon" aria-hidden="true">{icon}</span>
         <div className="fcv1-stream-title-block">
-          <div className="fcv1-stream-meta-top">
-            {lvl && (
-              <span className="fcv1-stream-level" style={{ color: lvl.color, borderColor: lvl.color + '66' }}>
-                {lvl.label}
-              </span>
-            )}
-            {item.bill_number && <span className="fcv1-stream-bill">{item.bill_number}</span>}
-            {voteBadge && (
-              <span
-                style={{
-                  background: voteBadge.bg,
-                  color: voteBadge.fg,
-                  fontSize: '0.72rem',
-                  fontWeight: 700,
-                  padding: '2px 8px',
-                  borderRadius: '999px',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {voteBadge.text}
-              </span>
-            )}
-          </div>
-          <h3 className="fcv1-stream-title">{shortTitle}</h3>
-          {billName && <div className="fcv1-stream-billname" title={billName}>{billName}</div>}
-          {fullSummary && (
-            <button
-              type="button"
-              className="fcv1-stream-disclose-btn"
-              onClick={(e) => { e.stopPropagation(); setExpanded((v) => !v); }}
-              aria-expanded={expanded}
-            >
-              {expanded ? 'Hide summary ▲' : 'Read summary ▼'}
-            </button>
+          {(lvl || voteBadge) && (
+            <div className="fcv1-stream-meta-top">
+              {lvl && (
+                <span className="fcv1-stream-level" style={{ color: lvl.color, borderColor: lvl.color + '66' }}>
+                  {lvl.label}
+                </span>
+              )}
+              {voteBadge && (
+                <span
+                  style={{
+                    background: voteBadge.bg,
+                    color: voteBadge.fg,
+                    fontSize: '0.72rem',
+                    fontWeight: 700,
+                    padding: '2px 8px',
+                    borderRadius: '999px',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {voteBadge.text}
+                </span>
+              )}
+            </div>
           )}
-          <div
-            className={`fcv1-stream-summary-panel${expanded ? ' is-open' : ''}`}
-            onClick={(e) => e.stopPropagation()}
-          >
-            {fullSummary && <p className="fcv1-stream-summary-text">{fullSummary}</p>}
-            {item.source_url && (
-              <a
-                href={item.source_url}
-                target="_blank"
-                rel="noreferrer noopener"
-                className="fcv1-stream-readbill-link"
+          <h3 className="fcv1-stream-title">{leadTitle}</h3>
+          {item.bill_number && (
+            <div className="fcv1-stream-bill">{item.bill_number}</div>
+          )}
+          {fullSummary && (
+            <>
+              <p
+                ref={summaryRef}
+                className={`fcv1-stream-summary-text${expanded ? ' is-expanded' : ''}`}
               >
-                Read full bill →
-              </a>
-            )}
-          </div>
+                {fullSummary}
+              </p>
+              {overflows && !expanded && (
+                <button
+                  type="button"
+                  className="fcv1-stream-expand-btn"
+                  onClick={() => setExpanded(true)}
+                >
+                  Expand
+                </button>
+              )}
+            </>
+          )}
+          {(item.source_url || item.id) && (
+            <div className="fcv1-stream-source-row">
+              {item.source_url && (
+                <a
+                  href={item.source_url}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  className="fcv1-stream-source-link"
+                >
+                  Source →
+                </a>
+              )}
+              {item.id && (
+                <>
+                  {item.source_url && <span className="fcv1-stream-source-sep"> · </span>}
+                  <button
+                    type="button"
+                    onClick={shareCard}
+                    className="fcv1-card-share-btn"
+                    aria-label="Share this card"
+                  >
+                    Share ↗
+                  </button>
+                </>
+              )}
+            </div>
+          )}
           <div className="fcv1-stream-meta-bot">
             {absDate && (
               <span className="fcv1-stream-time" title={when}>{absDate}</span>
@@ -296,7 +312,7 @@ export function StreamCard({ item, onVote }) {
         </div>
       </div>
 
-      <div className="fcv1-stream-vote-row" onClick={(e) => e.stopPropagation()}>
+      <div className="fcv1-stream-vote-row">
         <button
           className={`fcv1-vote-btn fcv1-vote-support ${myPosition === 'support' ? 'is-active' : ''}`}
           onClick={(e) => handleVote(e, 'support')}
@@ -322,37 +338,6 @@ export function StreamCard({ item, onVote }) {
           <span className="fcv1-vote-total">{totalVotes} vote{totalVotes === 1 ? '' : 's'}</span>
         )}
       </div>
-
-      {(item.source_url || item.full_text_url || item.source || item.id) && (
-        <div className="fcv1-card-source">
-          {item.full_text_url && (
-            <a href={item.full_text_url} target="_blank" rel="noreferrer noopener">
-              Full text →
-            </a>
-          )}
-          {item.full_text_url && item.source_url && <span> · </span>}
-          {item.source_url ? (
-            <a href={item.source_url} target="_blank" rel="noreferrer noopener">
-              Source: {item.source || item.source_url}
-            </a>
-          ) : (
-            item.source && <span>Source: {item.source}</span>
-          )}
-          {item.id && (
-            <>
-              {(item.full_text_url || item.source_url || item.source) && <span> · </span>}
-              <button
-                type="button"
-                onClick={shareCard}
-                className="fcv1-card-share-btn"
-                aria-label="Share this card"
-              >
-                Share ↗
-              </button>
-            </>
-          )}
-        </div>
-      )}
     </article>
   );
 }
