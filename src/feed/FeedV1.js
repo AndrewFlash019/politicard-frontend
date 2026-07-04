@@ -113,6 +113,12 @@ function WelcomeBack({ userName, lastVisitIso, streak }) {
 // Short, scannable headline: "<Who> voted YEA on <Bill#>".
 // Falls back to "acted on" when vote_position is missing/null.
 function buildShortTitle(item) {
+  // Law-centric card: the actor isn't a person, it's the statute itself.
+  // Skip the "{who} acted" template and lead with the DB title (already
+  // shaped as "New FL law (Ch. YYYY-N): <subject>" by the backfill).
+  if (item.card_type === 'new_law' && item.title) {
+    return item.title;
+  }
   const who = item.official_name || 'Official';
   const bill = item.bill_number ? ` on ${item.bill_number}` : '';
   if (item.activity_type === 'vote') {
@@ -128,6 +134,12 @@ function buildShortTitle(item) {
   if (item.activity_type === 'bill_sponsored' || item.activity_type === 'bill_cosponsored') {
     const verb = item.activity_type === 'bill_cosponsored' ? 'cosponsored' : 'sponsored';
     return item.bill_number ? `${who} ${verb} ${item.bill_number}` : `${who} ${verb} a bill`;
+  }
+  // Graceful fallback for future/unknown card types: if there's no
+  // official to frame the action around, prefer the card's own title
+  // over "Official acted" (which reads like a data bug to users).
+  if (!item.official_name && item.title) {
+    return item.title;
   }
   return `${who} acted${bill}`;
 }
