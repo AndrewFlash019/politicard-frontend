@@ -156,7 +156,13 @@ export function StreamCard({ item, onVote }) {
   // etc. carry meaning the reconstructed verb-from-activity_type can't). Fall
   // back to the reconstructed headline only when the card lacks a title.
   const leadTitle = (item.title && item.title.trim()) || buildShortTitle(item);
-  const fullSummary = (item.plain_english_summary && item.plain_english_summary.trim()) || '';
+  // Prefer the safe title-derived `description` field. The legacy
+  // `plain_english_summary` alias was dropped from the API because the
+  // underlying legislative_activity column was LLM-hallucinated; the feed
+  // stream always populated `description` from the phase1 mapper (title +
+  // status), so switching keys preserves the visible content without ever
+  // touching the tainted column.
+  const fullSummary = (item.description && item.description.trim()) || '';
 
   const lvl = levelBadge(item.official_level);
   const icon = activityIcon(item.activity_type, item.vote_position);
