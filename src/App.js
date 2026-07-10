@@ -7789,9 +7789,21 @@ function SponsoredBillsDropdown({ officialId, viewBillsUrl }) {
                       ) : b.title}
                     </div>
                   )}
-                  {b.plain_english_summary && (
-                    <div style={{fontSize:'0.66rem', color:'#475569', lineHeight:1.4}}>
-                      {b.plain_english_summary}
+                  {/* plain_english_summary render dropped: legacy summaries in
+                      legislative_activity were LLM-hallucinated (e.g. the FL SB
+                      1070 row described AZ's 2010 immigration law). Honest
+                      fallback is the official title above + the source_url link
+                      below. */}
+                  {b.source_url && (
+                    <div style={{fontSize:'0.66rem', lineHeight:1.4}}>
+                      <a
+                        href={b.source_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{color:'#4f46e5', textDecoration:'none', fontWeight:600}}
+                      >
+                        View official source →
+                      </a>
                     </div>
                   )}
                   {b.status && (
