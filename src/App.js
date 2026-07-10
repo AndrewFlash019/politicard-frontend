@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
 import './App.css';
-import { fetchOfficialsByZip, fetchFeedByZip, fetchMetricsByZip, fetchOfficialLegislation, fetchOfficialMetrics, fetchOfficialDonors, fetchOfficialFundersByIndustry, fetchOfficialSpending, fetchOfficialExpenditures, fetchOfficialScorecard, fetchOfficialCommittees, fetchUserEngagement, fetchOfficialAlignment, fetchOfficialLegislativeActivity, fetchOfficialMyVotes, postConstituentVote, fetchUserRecentVotes, fetchCrimeTrend, fetchMisconductCases, fetchOfficialCostToTaxpayers, postOfficialFeedback, searchOfficials, fetchMyProfile, fetchAnnouncementsStream } from './services/api';
+import { fetchOfficialsByZip, fetchFeedByZip, fetchMetricsByZip, fetchOfficialLegislation, fetchOfficialMetrics, fetchOfficialDonors, fetchOfficialFundersByIndustry, fetchOfficialSpending, fetchOfficialExpenditures, fetchOfficialScorecard, fetchOfficialCommittees, fetchUserEngagement, fetchOfficialAlignment, fetchOfficialLegislativeActivity, fetchOfficialMyVotes, postConstituentVote, fetchUserRecentVotes, fetchCrimeTrend, fetchMisconductCases, fetchOfficialCostToTaxpayers, postOfficialFeedback, searchOfficials, fetchMyProfile, fetchAnnouncementsStream, logoutUser } from './services/api';
 import { formatStatus, formatResult } from './utils';
 import BackendTypologyQuiz, { getStoredTypology, clearStoredTypology } from './pages/TypologyQuiz';
 import { ResetPasswordScreen } from './pages/PasswordRecovery';
@@ -8043,14 +8043,6 @@ function _numFromMetricValue(v) {
   return Number.isFinite(n) ? n : null;
 }
 
-// Plain-text placeholder strings the scorecard backend uses for rows it
-// hasn't ingested yet. Treated as "Awaiting data", never rendered as a
-// number or benchmarked.
-const _PLACEHOLDER_VALUES = new Set(['', 'no public data', 'awaiting data ingestion']);
-function _isPlaceholderValue(v) {
-  return _PLACEHOLDER_VALUES.has(String(v || '').trim().toLowerCase());
-}
-
 function MetricFootnote({ m }) {
   // The on-demand traceability layer. Surfaces the four pieces the spec
   // calls for: why_it_matters, how_calculated, benchmark_method,
@@ -8117,18 +8109,20 @@ function MetricsPills({ metrics }) {
 
   if (!metrics || metrics.length === 0) return null;
 
-  // Deduplicate: latest year per metric key. Backend may return short
-  // (key/label/value) or prefixed (metric_*/performance_rating) shape;
-  // accept either.
+  // Deduplicate by key (backend contract: `key` + `rating` per row).
+  // Awaiting-data classification uses `rating === 'no_data'` — not the
+  // placeholder-value string check — so a row with a stub numeric value
+  // but rating='no_data' (e.g. property-appraiser assessment_accuracy)
+  // stays in the awaiting bucket instead of rendering as a filled pill.
   const deduped = Object.values(
     metrics.reduce((acc, m) => {
-      const key = m.metric_key || m.key;
+      const key = m.key;
       if (!acc[key] || (m.year || 0) > (acc[key].year || 0)) acc[key] = m;
       return acc;
     }, {})
   );
-  const real = deduped.filter((m) => !_isPlaceholderValue(m.metric_value || m.value));
-  const awaiting = deduped.filter((m) => _isPlaceholderValue(m.metric_value || m.value));
+  const real = deduped.filter((m) => m.rating && m.rating !== 'no_data');
+  const awaiting = deduped.filter((m) => !m.rating || m.rating === 'no_data');
 
   if (real.length === 0 && awaiting.length === 0) return null;
 
@@ -8148,10 +8142,12 @@ function MetricsPills({ metrics }) {
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
         {real.map((m, i) => {
-          const key = m.metric_key || m.key;
-          const label = m.metric_label || m.label;
-          const value = m.metric_value || m.value;
-          const unit = m.metric_unit || m.unit;
+          const key = m.key;
+          const label = m.label;
+          const value = m.value;
+          const unit = m.unit;
+          const rating = m.rating;
+          const ratingStyle = METRIC_RATING_STYLES[rating];
           const benchValue = m.benchmark_value;
           const benchLabel = m.benchmark_label;
           const valueDisplay = _fmtUnit(value, unit);
@@ -8185,7 +8181,25 @@ function MetricsPills({ metrics }) {
                 style={pillButton}
               >
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={pillLabel}>{label}</div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <div style={pillLabel}>{label}</div>
+                    {ratingStyle && (
+                      <span
+                        aria-label={`Rating: ${ratingStyle.label}`}
+                        style={{
+                          display: 'inline-flex', alignItems: 'center', gap: 4,
+                          background: ratingStyle.bg, color: ratingStyle.fg,
+                          fontSize: '0.6rem', fontWeight: 800,
+                          textTransform: 'uppercase', letterSpacing: '0.04em',
+                          padding: '0.15rem 0.4rem', borderRadius: '999px',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        <span aria-hidden="true" style={{ width: '0.4rem', height: '0.4rem', borderRadius: '50%', background: ratingStyle.dot }} />
+                        {ratingStyle.label}
+                      </span>
+                    )}
+                  </div>
                   <div style={pillValueRow}>
                     <span style={pillValue}>{valueDisplay}</span>
                     {benchDisplay && (
@@ -8213,8 +8227,8 @@ function MetricsPills({ metrics }) {
         })}
 
         {awaiting.map((m, i) => {
-          const key = m.metric_key || m.key;
-          const label = m.metric_label || m.label;
+          const key = m.key;
+          const label = m.label;
           return (
             <div key={`awaiting-${key}-${i}`} style={{
               ...pillCard, background: '#f8fafc',
@@ -9671,10 +9685,16 @@ React.useEffect(() => {
 
   const togglePin = (post) => setPinnedPosts(prev => prev.some(p => p.id === post.id) ? prev.filter(p => p.id !== post.id) : [post, ...prev]);
   const handleLogout = () => {
-    localStorage.removeItem('politiscore_user');
-    localStorage.removeItem('politiscore_zip');
+    // Route through the api-module logout so token + user + zip clear together,
+    // including window._psToken/window._psUser. The previous version left
+    // politiscore_token behind, so a shared device would keep sending the
+    // prior user's Bearer on the next request. authedFullName is derived
+    // from /users/me and must reset immediately so the greeting doesn't
+    // flash the previous identity while the useEffect below re-fires.
+    logoutUser();
     setUser(null);
     setZipState(null);
+    setAuthedFullName(null);
   };
 
   // apiFetch (src/services/api.js) fires this event when a token-bearing
