@@ -4913,165 +4913,15 @@ function NotificationsTab({ onProfile, readNotifIds = [], onReadNotif }) {
 }
 
 // ─── TYPOLOGY QUIZ ────────────────────────────────────────────────────────────
-
-const QUIZ_QUESTIONS = [
-  { id:1, question: "When your neighborhood has a problem, what's the best first step?", options: [
-    { text: "Neighbors organize and solve it together", score: { community:2 } },
-    { text: "Local government should step in quickly", score: { government:2, community:1 } },
-    { text: "Each household handles their own part", score: { individual:2 } },
-    { text: "Bring in outside experts or nonprofits", score: { pragmatist:2 } },
-  ]},
-  { id:2, question: "Which feels most important when evaluating a new policy?", options: [
-    { text: "Does it protect individual rights?", score: { individual:2 } },
-    { text: "Does it help the most vulnerable?", score: { community:2 } },
-    { text: "Is it fiscally responsible?", score: { conservative:2 } },
-    { text: "Is it backed by data and research?", score: { pragmatist:2 } },
-  ]},
-  { id:3, question: "How do you feel about your local neighborhood changing rapidly?", options: [
-    { text: "Excited — growth brings opportunity", score: { progressive:2 } },
-    { text: "Cautious — change should be planned carefully", score: { pragmatist:2 } },
-    { text: "Concerned — we should preserve what works", score: { conservative:2 } },
-    { text: "Depends on who benefits from the change", score: { community:2 } },
-  ]},
-  { id:4, question: "When you read local news, what topics grab you most?", options: [
-    { text: "Public safety and crime", score: { conservative:2 } },
-    { text: "Schools and youth programs", score: { community:2 } },
-    { text: "Business and economic development", score: { individual:2 } },
-    { text: "Environment and infrastructure", score: { progressive:2 } },
-  ]},
-  { id:5, question: "If the city needed to cut the budget, what's most acceptable?", options: [
-    { text: "Reduce administrative overhead first", score: { conservative:2 } },
-    { text: "Cut equally across all departments", score: { pragmatist:2 } },
-    { text: "Protect social services, cut elsewhere", score: { community:2 } },
-    { text: "Raise revenue instead of cutting services", score: { progressive:2 } },
-  ]},
-  { id:6, question: "What best describes how you make big personal decisions?", options: [
-    { text: "I rely on my values and instincts", score: { conservative:2 } },
-    { text: "I research and weigh the data", score: { pragmatist:2 } },
-    { text: "I consult family and community", score: { community:2 } },
-    { text: "I think about long-term societal impact", score: { progressive:2 } },
-  ]},
-  { id:7, question: "What role should government play in daily life?", options: [
-    { text: "Minimal — people should govern themselves", score: { individual:2 } },
-    { text: "A safety net for those who need it", score: { community:2 } },
-    { text: "Active partner in improving quality of life", score: { progressive:2 } },
-    { text: "Efficient and practical — no more, no less", score: { pragmatist:2 } },
-  ]},
-  { id:8, question: "What do you think causes most community problems?", options: [
-    { text: "Lack of personal responsibility", score: { individual:2, conservative:1 } },
-    { text: "Systemic inequality and lack of access", score: { progressive:2, community:1 } },
-    { text: "Government inefficiency and waste", score: { conservative:2, individual:1 } },
-    { text: "Poor planning and short-term thinking", score: { pragmatist:2 } },
-  ]},
-];
-
-const TYPOLOGIES = [
-  { key: "Faith & Flag Conservative", desc: "You believe strongly in tradition, personal responsibility, and limited government. Faith and community values guide your worldview.", dominants: ["conservative","individual"], threshold: 7, color: "#dc2626", icon: "🇺🇸" },
-  { key: "Populist Right", desc: "You're skeptical of institutions and elites. You prioritize working-class concerns and American sovereignty.", dominants: ["conservative","individual"], threshold: 4, color: "#b91c1c", icon: "🏭" },
-  { key: "Independent Pragmatist", desc: "You cut through partisan noise. You judge policies on outcomes, not ideology — willing to work across party lines.", dominants: ["pragmatist"], threshold: 3, color: "#7c3aed", icon: "⚖️" },
-  { key: "Moderate", desc: "You see value on both sides of the aisle. You prefer compromise and stability over ideological purity.", dominants: ["pragmatist","community"], threshold: 3, color: "#0891b2", icon: "🤝" },
-  { key: "Community Democrat", desc: "You believe strong communities require collective investment. You support public programs, local institutions, and civic engagement.", dominants: ["community","progressive"], threshold: 4, color: "#2563eb", icon: "🏘️" },
-  { key: "Progressive", desc: "You believe in bold systemic change. You push for equity, environmental protection, and expanding access to opportunity.", dominants: ["progressive"], threshold: 4, color: "#0f766e", icon: "🌱" },
-];
-
-function scoreToTypology(scores) {
-  const dims = ['conservative','individual','community','progressive','pragmatist'];
-  const total = dims.reduce((s,k) => s + (scores[k]||0), 0) || 1;
-  // normalize to 0-100
-  const pct = {};
-  dims.forEach(k => { pct[k] = Math.round(((scores[k]||0)/total)*100); });
-
-  // Each typology gets a similarity score based on how well the user's profile matches
-  const profiles = [
-    { typology: TYPOLOGIES[0], weights: { conservative:40, individual:40, community:5,  progressive:5,  pragmatist:10 } }, // Faith & Flag
-    { typology: TYPOLOGIES[1], weights: { conservative:45, individual:35, community:5,  progressive:5,  pragmatist:10 } }, // Populist Right
-    { typology: TYPOLOGIES[2], weights: { conservative:10, individual:15, community:15, progressive:10, pragmatist:50 } }, // Independent Pragmatist
-    { typology: TYPOLOGIES[3], weights: { conservative:15, individual:10, community:35, progressive:20, pragmatist:20 } }, // Moderate
-    { typology: TYPOLOGIES[4], weights: { conservative:5,  individual:5,  community:45, progressive:35, pragmatist:10 } }, // Community Democrat
-    { typology: TYPOLOGIES[5], weights: { conservative:5,  individual:5,  community:25, progressive:55, pragmatist:10 } }, // Progressive
-  ];
-
-  // Score each typology by dot product of user pct vs typology weight profile
-  let best = profiles[0], bestScore = -1;
-  for (const p of profiles) {
-    const sim = dims.reduce((s,k) => s + (pct[k] * p.weights[k]), 0);
-    if (sim > bestScore) { bestScore = sim; best = p; }
-  }
-  return best.typology;
-}
-
-function TypologyQuiz({ onComplete }) {
-  const [step, setStep] = useState(0);
-  const [scores, setScores] = useState({ conservative:0, individual:0, community:0, progressive:0, pragmatist:0, government:0 });
-  const [selected, setSelected] = useState(null);
-  const q = QUIZ_QUESTIONS[step];
-  const total = QUIZ_QUESTIONS.length;
-
-  const choose = (opt) => {
-    if (selected) return;
-    setSelected(opt.text);
-    const ns = { ...scores };
-    Object.entries(opt.score).forEach(([k,v]) => { ns[k] = (ns[k]||0)+v; });
-    setTimeout(() => {
-      if (step + 1 < total) { setScores(ns); setStep(step+1); setSelected(null); }
-      else { onComplete(scoreToTypology(ns), ns); }
-    }, 350);
-  };
-
-  return (
-    <div className="quiz-screen">
-      <div className="quiz-top">
-        <div className="quiz-progress-bar"><div className="quiz-progress-fill" style={{ width:`${(step/total)*100}%` }} /></div>
-        <div className="quiz-step-label">Question {step+1} of {total}</div>
-      </div>
-      <h2 className="quiz-question">{q.question}</h2>
-      <div className="quiz-options">
-        {q.options.map(opt => (
-          <button key={opt.text} className={`quiz-option ${selected===opt.text?'quiz-option-selected':''}`} onClick={() => choose(opt)}>
-            {opt.text}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-const DIMENSION_LABELS = {
-  conservative: { label: 'Traditional', color: '#dc2626' },
-  individual:   { label: 'Individual', color: '#d97706' },
-  community:    { label: 'Community', color: '#2563eb' },
-  progressive:  { label: 'Progressive', color: '#0f766e' },
-  pragmatist:   { label: 'Pragmatist', color: '#7c3aed' },
-};
-
-function DimensionBars({ scores }) {
-  const dims = Object.entries(DIMENSION_LABELS);
-  const maxScore = Math.max(...dims.map(([k]) => scores[k] || 0), 1);
-  return (
-    <div className="dim-bars">
-      <div className="dim-bars-title">Your Dimension Scores</div>
-      {dims.map(([key, { label, color }]) => {
-        const val = scores[key] || 0;
-        const pct = Math.round((val / (QUIZ_QUESTIONS.length * 2)) * 100);
-        return (
-          <div key={key} className="dim-bar-row">
-            <span className="dim-bar-label">{label}</span>
-            <div className="dim-bar-track">
-              <div className="dim-bar-fill" style={{ width: `${pct}%`, background: color }} />
-            </div>
-            <span className="dim-bar-pct" style={{ color }}>{pct}%</span>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
+// The typology quiz lives at src/pages/TypologyQuiz.js (BackendTypologyQuiz)
+// and is scored server-side by GET /typology/questions + POST /typology/submit.
+// The legacy client-only quiz (8-question community rubric) that used to
+// live here was removed to eliminate a dual-rubric UX bug — users hitting
+// the profile entrypoint saw different typology labels than users hitting
+// the onboarding/feed entrypoints. One quiz, one rubric.
 
 function MyProfileTab({ zip, userName, userPhoto, onPhotoChange, postsRead, likes, followedLocations = [], onManageLocations, pollVotesCount = 0, pinnedPosts = [], onUnpin, onLogout, liveOfficials = [], liveFeedItems = [], onTakeQuiz }) {
   const fileRef = useRef();
-  const [showQuiz, setShowQuiz] = useState(false);
-  const [typology, setTypology] = useState(null);
-  const [rawScores, setRawScores] = useState(null);
   const [lang, setLang] = useState('en');
   const [backendTypology, setBackendTypology] = useState(() => getStoredTypology());
   const [recentVotes, setRecentVotes] = useState([]);
@@ -5118,8 +4968,6 @@ function MyProfileTab({ zip, userName, userPhoto, onPhotoChange, postsRead, like
     reader.onload = (ev) => onPhotoChange(ev.target.result);
     reader.readAsDataURL(file);
   };
-
-  if (showQuiz) return <TypologyQuiz onComplete={(t, scores) => { setTypology(t); setRawScores(scores); setShowQuiz(false); }} />;
 
   const localLiveCount = liveOfficials.filter(o => (o.level || '').toLowerCase() === 'local').length;
   const likedBillsCount = likes.filter(id => { const post = FEED_ALL.find(p=>p.id===id); return post && post.type==='legislation'; }).length;
@@ -5211,20 +5059,14 @@ function MyProfileTab({ zip, userName, userPhoto, onPhotoChange, postsRead, like
         </select>
       </div>
 
-      {typology ? (
-        <div className="typology-card" style={{ borderLeft:`4px solid ${typology.color}` }}>
-          <div className="typo-badge">Your Political Typology</div>
-          <div className="typo-icon-row"><span className="typo-icon">{typology.icon}</span><div className="typo-type">{typology.key}</div></div>
-          <p className="typo-desc">{typology.desc}</p>
-          {rawScores && <DimensionBars scores={rawScores} />}
-          <button className="retake-btn" style={{marginTop:'1rem'}} onClick={() => setShowQuiz(true)}>Retake Assessment →</button>
-        </div>
-      ) : (
+      {/* Pre-quiz CTA — the "you have a result" state renders below via
+          the backendTypology card (single source of truth). */}
+      {!backendTypology && (
         <div className="typology-card typology-cta">
           <div className="typo-badge">Political Typology</div>
           <div className="typo-type" style={{fontSize:'0.95rem',color:'#94a3b8',fontWeight:600}}>Not yet assessed</div>
-          <p className="typo-desc">Take our 8-question quiz — no party questions, just how you think about your community.</p>
-          <button className="retake-btn quiz-start-btn" onClick={() => setShowQuiz(true)}>Take the Quiz →</button>
+          <p className="typo-desc">A short 10-question quiz places you on the political compass.</p>
+          <button className="retake-btn quiz-start-btn" onClick={onTakeQuiz}>Take the Quiz →</button>
         </div>
       )}
 
