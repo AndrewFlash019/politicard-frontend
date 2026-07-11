@@ -483,6 +483,21 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  margin: 0;
+}
+/* When the headline wraps a click-through to the official's profile, a
+ * subtle color shift on hover / focus signals interactivity without
+ * competing with the card's primary content (the vote row). */
+.fcv1-stream-title-btn:hover .fcv1-stream-title--linked,
+.fcv1-stream-title-btn:focus-visible .fcv1-stream-title--linked {
+  color: #4338ca;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.fcv1-stream-title-btn:focus-visible {
+  outline: 2px solid #6366f1;
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 .fcv1-stream-billname {
   margin-top: 0.2rem;

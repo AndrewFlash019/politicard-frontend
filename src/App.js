@@ -9795,7 +9795,7 @@ React.useEffect(() => {
             {tab==='feed' && (
               <>
                 <FeedQuizCTA onStart={() => setShowQuizOverlay(true)} />
-                <FeedV1 zip={zip} userName={userName} />
+                <FeedV1 zip={zip} userName={userName} onOpenProfile={openProfile} />
               </>
             )}
             {tab==='notices' && <NoticesTab zip={zip} />}

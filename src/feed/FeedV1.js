@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useStreak } from './useStreak';
-import { fetchFeedStream, postConstituentVote } from '../services/api';
+import { fetchFeedStream, postConstituentVote, fetchOfficialMetrics } from '../services/api';
 import { formatResult } from '../utils';
 import './FeedV1.css';
 
@@ -139,7 +139,57 @@ function buildShortTitle(item) {
   return `${who} acted${bill}`;
 }
 
-export function StreamCard({ item, onVote }) {
+// Small inline metric pill row rendered under the card headline. Renders
+// nothing when the official has no scored metrics on file. Kept intentionally
+// minimal — a single subdued rating badge + label per metric — so the card's
+// primary visual affordance stays the headline + click target. The full
+// expandable MetricsPills component (App.js) is used on the profile page.
+function CardMetricPills({ metrics }) {
+  if (!Array.isArray(metrics) || metrics.length === 0) return null;
+  // Prefer scored metrics; drop no_data placeholders. Cap at 2 to avoid
+  // dominating the card visually.
+  const scored = metrics.filter((m) => m && m.rating && m.rating !== 'no_data');
+  const top = scored.slice(0, 2);
+  if (top.length === 0) return null;
+  const ratingColor = (r) => {
+    const key = (r || '').toLowerCase();
+    if (key === 'excellent') return { bg: '#dcfce7', fg: '#166534' };
+    if (key === 'good')      return { bg: '#e0f2fe', fg: '#075985' };
+    if (key === 'average')   return { bg: '#f1f5f9', fg: '#475569' };
+    if (key === 'poor')      return { bg: '#fef3c7', fg: '#92400e' };
+    if (key === 'very_poor' || key === 'critical') return { bg: '#fee2e2', fg: '#991b1b' };
+    return { bg: '#f1f5f9', fg: '#475569' };
+  };
+  return (
+    <div style={{
+      display: 'flex', flexWrap: 'wrap', gap: '0.3rem',
+      marginTop: '0.35rem',
+    }}>
+      {top.map((m, i) => {
+        const c = ratingColor(m.rating);
+        const val = (m.value != null) ? String(m.value) : '';
+        const unit = m.unit || '';
+        return (
+          <span
+            key={m.key || i}
+            title={`${m.label || m.key}: ${val}${unit}`}
+            style={{
+              fontSize: '0.68rem', fontWeight: 700,
+              padding: '2px 7px', borderRadius: '999px',
+              background: c.bg, color: c.fg,
+              whiteSpace: 'nowrap', maxWidth: '100%',
+              overflow: 'hidden', textOverflow: 'ellipsis',
+            }}
+          >
+            {(m.label || m.key)}: {val}{unit}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+export function StreamCard({ item, onVote, onOpenProfile, metrics }) {
   const [pending, setPending] = useState(false);
   const [myPosition, setMyPosition] = useState(null);
   // 2 lines by default; Expand opens it to a 5-line clamp. No collapse toggle.
@@ -257,10 +307,40 @@ export function StreamCard({ item, onVote }) {
               )}
             </div>
           )}
-          <h3 className="fcv1-stream-title">{leadTitle}</h3>
+          {onOpenProfile && item.official_id && item.official_name ? (
+            <button
+              type="button"
+              className="fcv1-stream-title-btn"
+              onClick={(e) => {
+                if (e && e.stopPropagation) e.stopPropagation();
+                onOpenProfile({
+                  id: item.official_id,
+                  name: item.official_name,
+                  level: item.official_level,
+                });
+              }}
+              aria-label={`Open profile for ${item.official_name}`}
+              style={{
+                background: 'transparent',
+                border: 0,
+                padding: 0,
+                margin: 0,
+                textAlign: 'left',
+                cursor: 'pointer',
+                color: 'inherit',
+                font: 'inherit',
+                width: '100%',
+              }}
+            >
+              <h3 className="fcv1-stream-title fcv1-stream-title--linked">{leadTitle}</h3>
+            </button>
+          ) : (
+            <h3 className="fcv1-stream-title">{leadTitle}</h3>
+          )}
           {item.bill_number && (
             <div className="fcv1-stream-bill">{item.bill_number}</div>
           )}
+          <CardMetricPills metrics={metrics} />
           {fullSummary && (
             <>
               <p
@@ -401,7 +481,7 @@ function groupByOfficial(items) {
   return out;
 }
 
-function GroupedVotes({ group, onVote }) {
+function GroupedVotes({ group, onVote, onOpenProfile, metricsByOfficial }) {
   // Default-open so the cards inside the group are immediately visible. The
   // prior default of `false` was the root cause of "300 items loaded, nothing
   // visible" — consecutive votes from one official all collapsed into a
@@ -420,14 +500,22 @@ function GroupedVotes({ group, onVote }) {
       </button>
       {open && (
         <div style={{display:'flex', flexDirection:'column', gap:'0.6rem', marginTop:'0.5rem'}}>
-          {group.items.map((it) => <StreamCard key={it.id} item={it} onVote={onVote} />)}
+          {group.items.map((it) => (
+            <StreamCard
+              key={it.id}
+              item={it}
+              onVote={onVote}
+              onOpenProfile={onOpenProfile}
+              metrics={metricsByOfficial ? metricsByOfficial[it.official_id] : undefined}
+            />
+          ))}
         </div>
       )}
     </div>
   );
 }
 
-export default function FeedV1({ zip, userName }) {
+export default function FeedV1({ zip, userName, onOpenProfile }) {
   const streak = useStreak();
   const [items, setItems] = useState([]);
   const [nextOffset, setNextOffset] = useState(null);
@@ -437,6 +525,13 @@ export default function FeedV1({ zip, userName }) {
   const [lastVisitAtLoad, setLastVisitAtLoad] = useState(null);
   const [reloadTick, setReloadTick] = useState(0);
   const [levelFilter, setLevelFilter] = useState('all');
+  // Metrics per official for inline card pills. Populated by a single
+  // effect that fans out one /officials/{id}/metrics request per unique
+  // official_id in the current items window. Cached by id so pagination
+  // (Load more) never re-fetches an official we've already seen this
+  // session. Fetch failures leave the map entry unset; the card just
+  // renders without a pill row (identical to "no metrics on file").
+  const [metricsByOfficial, setMetricsByOfficial] = useState({});
 
   // First page
   useEffect(() => {
@@ -478,6 +573,35 @@ export default function FeedV1({ zip, userName }) {
   const onVote = useCallback(async ({ officialId, feedCardId, position }) => {
     return await postConstituentVote({ officialId, feedCardId, position });
   }, []);
+
+  // Batch-fetch metrics for every official_id currently in items that we
+  // haven't fetched yet. One request per unique official; parallelized.
+  // Fires on every items change (initial load + Load more). Failures are
+  // silent (leave the map entry unset) — the pill row simply doesn't
+  // render for that card, which is the same visual as "no metrics on
+  // file" and matches the existing profile-page behavior.
+  useEffect(() => {
+    const uniqueIds = Array.from(new Set(
+      (items || [])
+        .map((it) => it && it.official_id)
+        .filter((id) => id != null && !(id in metricsByOfficial))
+    ));
+    if (uniqueIds.length === 0) return;
+    let cancelled = false;
+    Promise.all(uniqueIds.map((id) =>
+      fetchOfficialMetrics(id)
+        .then((res) => [id, (res && res.items) || []])
+        .catch(() => [id, []])
+    )).then((pairs) => {
+      if (cancelled) return;
+      setMetricsByOfficial((prev) => {
+        const next = { ...prev };
+        for (const [id, list] of pairs) next[id] = list;
+        return next;
+      });
+    });
+    return () => { cancelled = true; };
+  }, [items, metricsByOfficial]);
 
   if (loading) {
     return (
@@ -578,8 +702,8 @@ export default function FeedV1({ zip, userName }) {
               <div className="fcv1-stream-list">
                 {grouped.map((g, i) =>
                   g.kind === 'group'
-                    ? <GroupedVotes key={`g-${i}-${g.who}`} group={g} onVote={onVote} />
-                    : <StreamCard key={g.item.id} item={g.item} onVote={onVote} />
+                    ? <GroupedVotes key={`g-${i}-${g.who}`} group={g} onVote={onVote} onOpenProfile={onOpenProfile} metricsByOfficial={metricsByOfficial} />
+                    : <StreamCard key={g.item.id} item={g.item} onVote={onVote} onOpenProfile={onOpenProfile} metrics={metricsByOfficial[g.item.official_id]} />
                 )}
               </div>
             )}
