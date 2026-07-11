@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useStreak } from './useStreak';
-import { fetchFeedStream, postConstituentVote, fetchOfficialMetrics } from '../services/api';
+import { fetchFeedStream, postConstituentVote, fetchOfficialScorecard } from '../services/api';
 import { formatResult } from '../utils';
 import './FeedV1.css';
 
@@ -574,12 +574,17 @@ export default function FeedV1({ zip, userName, onOpenProfile }) {
     return await postConstituentVote({ officialId, feedCardId, position });
   }, []);
 
-  // Batch-fetch metrics for every official_id currently in items that we
-  // haven't fetched yet. One request per unique official; parallelized.
-  // Fires on every items change (initial load + Load more). Failures are
-  // silent (leave the map entry unset) — the pill row simply doesn't
-  // render for that card, which is the same visual as "no metrics on
-  // file" and matches the existing profile-page behavior.
+  // Batch-fetch scorecard metrics for every official_id currently in items
+  // that we haven't fetched yet. One request per unique official;
+  // parallelized. Fires on every items change (initial load + Load more).
+  // Failures are silent (map entry stays unset) — the pill row simply
+  // doesn't render, same visual as "no metrics on file".
+  //
+  // NOTE: uses /accountability-scorecard rather than /metrics because the
+  // scorecard shape carries per-official `performance_rating` fields the
+  // pill component needs to color-code and filter no_data rows. The
+  // /metrics endpoint returns county-level state stats (e.g. FL's overall
+  // grad rate), which isn't per-official and would misrepresent the card.
   useEffect(() => {
     const uniqueIds = Array.from(new Set(
       (items || [])
@@ -589,8 +594,8 @@ export default function FeedV1({ zip, userName, onOpenProfile }) {
     if (uniqueIds.length === 0) return;
     let cancelled = false;
     Promise.all(uniqueIds.map((id) =>
-      fetchOfficialMetrics(id)
-        .then((res) => [id, (res && res.items) || []])
+      fetchOfficialScorecard(id)
+        .then((res) => [id, (res && res.data && Array.isArray(res.data.metrics)) ? res.data.metrics : []])
         .catch(() => [id, []])
     )).then((pairs) => {
       if (cancelled) return;
