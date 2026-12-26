@@ -46,13 +46,16 @@ function formatDate(iso) {
 export default function SheriffActionsPanel({ officialId, title }) {
   const county = sheriffCounty(title);
   const [rows, setRows] = useState([]);
+  const [apiCounty, setApiCounty] = useState(null);
 
   useEffect(() => {
     setRows([]);
     if (officialId == null || !county) return undefined;
     let cancelled = false;
-    fetchSheriffActions(county).then((res) => {
-      if (!cancelled) setRows(res.items);
+    fetchSheriffActions(officialId).then((res) => {
+      if (cancelled) return;
+      setRows(res.items);
+      if (res.county) setApiCounty(res.county);
     });
     return () => { cancelled = true; };
   }, [officialId, county]);
@@ -64,7 +67,7 @@ export default function SheriffActionsPanel({ officialId, title }) {
   const groups = [
     { heading: 'Actions on record', items: own.filter((r) => !NO_VIOLATION.has(r.status)) },
     { heading: 'Reviewed, no violation found', items: own.filter((r) => NO_VIOLATION.has(r.status)) },
-    { heading: `Others who have served as ${county} County sheriff`, items: others },
+    { heading: `Others who have served as ${apiCounty || county} County sheriff`, items: others },
   ].filter((g) => g.items.length > 0);
 
   return (
