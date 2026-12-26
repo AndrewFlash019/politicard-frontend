@@ -13,6 +13,7 @@ import LaunchChecklist from './pages/LaunchChecklist';
 import CookieConsent from './components/CookieConsent';
 import InstallPrompt from './components/InstallPrompt';
 import FindingsPanel from './components/FindingsPanel';
+import SheriffActionsPanel from './components/SheriffActionsPanel';
 import CompositePanel from './components/CompositePanel';
 import JusticePipelinePanel from './components/JusticePipelinePanel';
 import DistrictMapPanel from './components/DistrictMapPanel';
@@ -9009,6 +9010,8 @@ function OfficialProfile({ official: o, onBack, likes, onLike, zip }) {
           deliberately do not render "Clean" or "No findings" because
           absence in our sources is not exoneration (per spec). */}
       <FindingsPanel officialId={o.id} />
+
+      <SheriffActionsPanel officialId={apiId(o)} title={o.title} />
 
       {/* District map (feature/redistricting):
           Rendered for officials whose seat is a legislative district
