@@ -22,9 +22,14 @@ const STATUS = {
   violation_found:    { label: 'Violation found', bg: '#fee2e2', fg: '#7f1d1d' },
   no_probable_cause:  { label: 'No probable cause', bg: '#dcfce7', fg: '#14532d' },
   dismissed:          { label: 'Dismissed', bg: '#e2e8f0', fg: '#334155' },
+  charged:            { label: 'Charged (not a conviction)', bg: '#fef3c7', fg: '#78350f' },
+  convicted:          { label: 'Convicted', bg: '#fee2e2', fg: '#7f1d1d' },
+  pleaded:            { label: 'Pleaded guilty', bg: '#fee2e2', fg: '#7f1d1d' },
+  acquitted:          { label: 'Acquitted', bg: '#dcfce7', fg: '#14532d' },
+  resigned:           { label: 'Resigned', bg: '#e2e8f0', fg: '#334155' },
 };
 const UNKNOWN_STATUS = { label: 'See source', bg: '#f1f5f9', fg: '#334155' };
-const NO_VIOLATION = new Set(['no_probable_cause', 'dismissed']);
+const NO_VIOLATION = new Set(['no_probable_cause', 'dismissed', 'acquitted']);
 
 // Titles are "Sheriff, Lee County" or "Flagler County Sheriff". The county
 // comes from the title because the roster's county column is wrong on a few rows.
@@ -74,7 +79,7 @@ export default function SheriffActionsPanel({ officialId, title }) {
     <section style={wrap} aria-label="Official actions">
       <h3 style={panelTitle}>Official actions</h3>
       <p style={intro}>
-        Suspensions and state ethics cases from government records. This list may not be complete.
+        Suspensions, state ethics cases, and criminal cases from government and court records. This list may not be complete.
       </p>
       {groups.map((g) => (
         <div key={g.heading} style={{ marginTop: 12 }}>
